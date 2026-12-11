@@ -27,6 +27,8 @@ export interface FeedEntry {
   /** 1 very reliable, 2 reliable, 3 media / aggregator */
   source_reliability: number;
   transfer_stage: TransferStage | null;
+  /** 4 or more different sources reported the story within the last hour */
+  hot?: boolean;
 }
 
 export type TransferStage = 'sluzbeno' | 'dogovor' | 'pregovori' | 'glasina';
@@ -255,4 +257,118 @@ export function withFavoritesFirst(groups: LeagueGroup[], teams: string[]): { gr
   if (mine.length === 0) return { groups, favorite };
   mine.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   return { groups: [{ title: 'Moji favoriti', priority: -1, data: mine }, ...groups], favorite };
+}
+
+// ---------------------------------------------------------------------------
+// Faza 4
+// ---------------------------------------------------------------------------
+
+export type SourceStatus = 'ok' | 'tih' | 'greska';
+
+export interface SourceHealth {
+  id: number;
+  name: string;
+  kind: 'portal' | 'social';
+  network: string;
+  region: Region;
+  last_item_at: string | null;
+  last_fetched_at: string | null;
+  last_error: string | null;
+  status: SourceStatus;
+}
+
+/** Every enabled source with its status; problems first. */
+export async function fetchSourceHealth(): Promise<SourceHealth[]> {
+  if (!supabase) throw new NotConfiguredError('Supabase nije povezan');
+  const { data, error } = await supabase.rpc('source_health');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as SourceHealth[];
+}
+
+/** Last successful fetch of any source; null when nothing was ever fetched. */
+export async function fetchIngestLastRun(): Promise<string | null> {
+  if (!supabase) throw new NotConfiguredError('Supabase nije povezan');
+  const { data, error } = await supabase.rpc('ingest_last_run');
+  if (error) throw new Error(error.message);
+  return (data as string | null) ?? null;
+}
+
+/** The ingest runs every 5 minutes; 30 minutes without a fetch means it stopped. */
+export function ingestStalled(lastRun: string | null, now: Date = new Date()): boolean {
+  return lastRun !== null && now.getTime() - new Date(lastRun).getTime() > 30 * 60_000;
+}
+
+/** Entity ids of the HNL competition and its clubs (news filter of the HNL hub). */
+export async function fetchHnlEntityIds(): Promise<number[]> {
+  if (!supabase) throw new NotConfiguredError('Supabase nije povezan');
+  const { data, error } = await supabase.from('followable_entities').select('id').eq('competition', 'hnl');
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r) => r.id as number);
+}
+
+export interface StandingRow {
+  position: number;
+  team: string;
+  played: number | null;
+  won: number | null;
+  drawn: number | null;
+  lost: number | null;
+  goals_for: number | null;
+  goals_against: number | null;
+  goal_diff: number | null;
+  points: number | null;
+  updated_at: string;
+}
+
+export const HNL_LEAGUE_ID = 210;
+
+export async function fetchStandings(sport: SportId, leagueId: number): Promise<StandingRow[]> {
+  if (!supabase) throw new NotConfiguredError('Supabase nije povezan');
+  const { data, error } = await supabase
+    .from('standings')
+    .select('position, team, played, won, drawn, lost, goals_for, goals_against, goal_diff, points, updated_at')
+    .eq('sport', sport)
+    .eq('league_id', leagueId)
+    .order('position');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as StandingRow[];
+}
+
+export interface PreMatch {
+  match: MatchRow;
+  /** favourite entities playing in it (for the news under the card) */
+  entityIds: number[];
+}
+
+/**
+ * Favourite teams' matches that start within the next 3 hours or are being played now.
+ * Matching is by team name, as in Rezultati.
+ */
+export async function fetchPreMatches(favoriteIds: number[], now: Date = new Date()): Promise<PreMatch[]> {
+  if (!supabase || favoriteIds.length === 0) return [];
+  const ents = await supabase.from('followable_entities').select('id, team_names').in('id', favoriteIds);
+  if (ents.error) throw new Error(ents.error.message);
+  const byName = new Map<string, number[]>();
+  for (const e of ents.data ?? []) {
+    for (const n of (e.team_names as string[]) ?? []) {
+      const k = n.toLowerCase();
+      byName.set(k, [...(byName.get(k) ?? []), e.id as number]);
+    }
+  }
+  if (byName.size === 0) return [];
+  const m = await supabase
+    .from('matches')
+    .select('id, sport, league_id, league_name, country, home, away, home_score, away_score, status, elapsed, starts_at')
+    .gte('starts_at', new Date(now.getTime() - 2.5 * 3600_000).toISOString())
+    .lte('starts_at', new Date(now.getTime() + 3 * 3600_000).toISOString())
+    .order('starts_at');
+  if (m.error) throw new Error(m.error.message);
+  const out: PreMatch[] = [];
+  for (const row of (m.data ?? []) as MatchRow[]) {
+    const phase = matchPhase(row.status);
+    if (phase !== 'scheduled' && phase !== 'live') continue;
+    const ids = [...(byName.get(row.home.toLowerCase()) ?? []), ...(byName.get(row.away.toLowerCase()) ?? [])];
+    if (ids.length) out.push({ match: row, entityIds: [...new Set(ids)] });
+  }
+  return out;
 }

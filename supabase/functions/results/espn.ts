@@ -59,3 +59,58 @@ export function espnMatches(l: EspnLeague, json: any, now: string = new Date().t
   }
   return out;
 }
+
+export function espnStandingsUrl(l: EspnLeague): string {
+  const path = l.sport === 'kosarka' ? `basketball/${l.espn_code}` : `soccer/${l.espn_code}`;
+  return `https://site.api.espn.com/apis/v2/sports/${path}/standings`;
+}
+
+export interface StandingRow {
+  sport: string;
+  league_id: number;
+  position: number;
+  team: string;
+  team_logo: string | null;
+  played: number | null;
+  won: number | null;
+  drawn: number | null;
+  lost: number | null;
+  goals_for: number | null;
+  goals_against: number | null;
+  goal_diff: number | null;
+  points: number | null;
+  updated_at: string;
+}
+
+/** ESPN standings JSON → table rows. Stats are looked up by name or abbreviation. */
+export function espnStandings(l: EspnLeague, json: any, now: string = new Date().toISOString()): StandingRow[] {
+  const groups: any[] = json?.children?.length ? json.children : [json];
+  const entries: any[] = groups.flatMap((g) => g?.standings?.entries ?? []);
+  const rows = entries.map((e, idx) => {
+    const stats: any[] = e?.stats ?? [];
+    const stat = (...keys: string[]) => {
+      const s = stats.find((x) => keys.includes(x?.name) || keys.includes(x?.abbreviation) || keys.includes(x?.type));
+      const v = s?.value ?? s?.displayValue;
+      return v === undefined || v === null || v === '' || Number.isNaN(Number(v)) ? null : Math.round(Number(v));
+    };
+    return {
+      sport: l.sport,
+      league_id: l.league_id,
+      position: stat('rank', 'R') ?? idx + 1,
+      team: e?.team?.displayName ?? e?.team?.name ?? '?',
+      team_logo: e?.team?.logos?.[0]?.href ?? null,
+      played: stat('gamesPlayed', 'GP'),
+      won: stat('wins', 'W'),
+      drawn: stat('ties', 'D', 'T'),
+      lost: stat('losses', 'L'),
+      goals_for: stat('pointsFor', 'F', 'GF'),
+      goals_against: stat('pointsAgainst', 'A', 'GA'),
+      goal_diff: stat('pointDifferential', 'GD'),
+      points: stat('points', 'P', 'PTS'),
+      updated_at: now,
+    };
+  });
+  // ranks can tie or be missing: positions must be unique for the primary key
+  rows.sort((a, b) => a.position - b.position || (b.points ?? 0) - (a.points ?? 0));
+  return rows.map((r, i) => ({ ...r, position: i + 1 }));
+}

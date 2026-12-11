@@ -3,6 +3,7 @@ import { SectionList, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { AccountBox } from '@/components/account-box';
 import { AppHeader } from '@/components/app-header';
+import { SourceHealthBox } from '@/components/source-health';
 import { MaxContentWidth, Spacing, usePalette } from '@/constants/theme';
 import { fetchSources, NotConfiguredError, type SourceRow } from '@/lib/feed';
 import { useAppState } from '@/state/app-state';
@@ -46,6 +47,7 @@ export default function PostavkeScreen() {
         ListHeaderComponent={
           <View>
           <AccountBox />
+          <SourceHealthBox />
           <View style={styles.intro}>
             <Text style={[styles.introTitle, { color: p.text }]}>Izvori</Text>
             <Text style={[styles.introBody, { color: p.textSecondary }]}>

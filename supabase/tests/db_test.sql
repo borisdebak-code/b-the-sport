@@ -82,4 +82,36 @@ end;
 $$;
 reset role;
 
+-- Faza 4: "Vruće" (4 sources within an hour), source health, HNL entities.
+do $$
+declare
+  src bigint[];
+  x bigint;
+  k int;
+  v_hot boolean;
+begin
+  select array_agg(id) into src from (select id from public.sources where kind = 'portal' and enabled order by id limit 4) q;
+  for k in 1..4 loop
+    insert into public.items (source_id, url, title, published_at, lang, sport)
+    values (src[k], 'https://hot/' || k, 'Dalić objavio popis za Svjetsko prvenstvo, iznenađenje u veznom redu',
+            now() - interval '10 minutes' * k, 'hr', 'nogomet')
+    returning id into x;
+    perform public.finalize_item(x);
+  end loop;
+  select hot into v_hot from public.get_feed('portal', p_search => 'dalic popis svjetsko') limit 1;
+  if v_hot is distinct from true then raise exception 'FAIL: story on 4 portals within an hour is not hot'; end if;
+
+  if (select status from public.source_health() where id = src[1]) <> 'ok' then
+    raise exception 'FAIL: source with a fresh item is not ok';
+  end if;
+  update public.sources set last_error = 'HTTP 500' where id = src[2];
+  if (select status from public.source_health() where id = src[2]) <> 'greska' then
+    raise exception 'FAIL: failing source not reported';
+  end if;
+  if (select count(*) from public.entities where competition = 'hnl' and kind = 'club') < 10 then
+    raise exception 'FAIL: HNL clubs missing';
+  end if;
+end;
+$$;
+
 rollback;

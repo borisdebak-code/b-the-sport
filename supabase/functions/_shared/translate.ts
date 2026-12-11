@@ -1,7 +1,8 @@
 // Translation of foreign titles/summaries into Croatian.
 // Languages readers understand without translation stay as they are.
+// English is read in the original too, which saves most of the DeepL quota.
 
-export const NO_TRANSLATION = new Set(['hr', 'sr', 'bs', 'cnr']);
+export const NO_TRANSLATION = new Set(['hr', 'sr', 'bs', 'cnr', 'en']);
 
 export function needsTranslation(lang: string): boolean {
   return !NO_TRANSLATION.has(lang);

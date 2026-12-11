@@ -277,3 +277,21 @@ export function htmlItems(html: string, pageUrl: string, pattern: RegExp, now: D
   }
   return out;
 }
+
+// Google News RSS search ("site:portal.hr") stands in for portals without a readable feed.
+// Titles end with " - <Portal>" and the description is only a list of links, so both are cleaned.
+export function isGoogleNewsFeed(feedUrl: string): boolean {
+  try {
+    return new URL(feedUrl).hostname === 'news.google.com';
+  } catch {
+    return false;
+  }
+}
+
+export function cleanGoogleNewsItems(items: FeedItem[]): FeedItem[] {
+  return items.map((i) => ({
+    ...i,
+    title: i.title.replace(/\s+[-–|]\s+[^-–|]{2,40}$/, '').trim() || i.title,
+    summary: null,
+  }));
+}

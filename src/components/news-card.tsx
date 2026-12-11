@@ -13,6 +13,8 @@ function open(url: string) {
   WebBrowser.openBrowserAsync(url).catch(() => {});
 }
 
+const HOT = '#D93025';
+
 const STAGE_COLOR = { sluzbeno: '#1E8E3E', dogovor: '#2F6FDB', pregovori: '#C77700', glasina: '#6B7280' } as const;
 
 export const NewsCard = memo(function NewsCard({
@@ -38,6 +40,12 @@ export const NewsCard = memo(function NewsCard({
       <Pressable onPress={() => open(entry.url)} style={({ pressed }) => [styles.main, pressed && { opacity: 0.8 }]}>
         <View style={styles.textCol}>
           <View style={styles.metaRow}>
+            {entry.hot ? (
+              <View style={styles.hot} accessibilityLabel="Vruće: više izvora u zadnjih sat vremena">
+                <Ionicons name="flame" size={11} color="#FFFFFF" />
+                <Text style={styles.hotText}>Vruće</Text>
+              </View>
+            ) : null}
             {showSport && entry.sport !== 'ostalo' ? (
               <Text style={[styles.sport, { color: p.accent }]} numberOfLines={1}>
                 {SPORT_LABEL[entry.sport] ?? ''}
@@ -147,6 +155,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  hot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: HOT,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  hotText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
   },
   sport: {
     fontSize: 12,

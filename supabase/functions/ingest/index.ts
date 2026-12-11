@@ -6,15 +6,17 @@ import { classifySport, isTransfer, transferStage } from '../_shared/classify.ts
 import {
   BSKY_API,
   blueskyItems,
+  cleanGoogleNewsItems,
   discoverFeeds,
   GRAPH_VERSION,
   htmlItems,
   instagramItems,
+  isGoogleNewsFeed,
   parseFeed,
   youtubeFeedFromChannelPage,
   type FeedItem,
 } from '../_shared/feed.ts';
-import { needsTranslation, translatorFromEnv } from '../_shared/translate.ts';
+import { NO_TRANSLATION, needsTranslation, translatorFromEnv } from '../_shared/translate.ts';
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; BTheSport/1.0; personal news reader)';
 const MAX_ITEMS_PER_FEED = 40;
@@ -143,7 +145,9 @@ async function processFeed(feed: FeedRow): Promise<number> {
         ? blueskyItems(JSON.parse(xml))
         : feed.source.network === 'html' && feed.source.link_pattern
           ? htmlItems(xml, feed.feed_url, new RegExp(feed.source.link_pattern))
-          : parseFeed(xml, feed.feed_url)
+          : isGoogleNewsFeed(feed.feed_url)
+            ? cleanGoogleNewsItems(parseFeed(xml, feed.feed_url))
+            : parseFeed(xml, feed.feed_url)
   )
     .filter((i) => !filter || i.url.toLowerCase().includes(filter))
     .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime())
@@ -240,7 +244,7 @@ async function translateBackfill(): Promise<Record<string, number | string>> {
     .from('items')
     .select('id, title, lang')
     .is('title_hr', null)
-    .not('lang', 'in', '(hr,sr,bs,cnr)')
+    .not('lang', 'in', `(${[...NO_TRANSLATION].join(',')})`)
     .neq('sport', 'ostalo')
     .gt('published_at', new Date(Date.now() - 2 * 864e5).toISOString())
     .limit(1000);

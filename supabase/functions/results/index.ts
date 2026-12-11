@@ -1,4 +1,4 @@
-// Edge Function: match results from API-Sports (football, basketball, handball).
+// Edge Function: match results (ESPN, API-Sports) and league tables (ESPN).
 // One request per sport per date. Free plan: 100 requests/day per sport, so the
 // cron calls "today" every 15 minutes and yesterday/tomorrow a few times a day.
 //
@@ -8,7 +8,7 @@
 //   { "mode": "discover", "sport": "football", "day": 0 }
 //                                         list competitions on that date (to choose result_leagues)
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { espnMatches, espnUrl, type EspnLeague } from './espn.ts';
+import { espnMatches, espnStandings, espnStandingsUrl, espnUrl, type EspnLeague } from './espn.ts';
 
 type Sport = 'football' | 'basketball' | 'handball';
 const SPORT_ID: Record<Sport, string> = { football: 'nogomet', basketball: 'kosarka', handball: 'rukomet' };
@@ -117,7 +117,7 @@ function ymd(offsetDays: number): string {
 async function refresh(days: number[]): Promise<Record<string, number | string>> {
   const { data: leagues, error } = await supabase
     .from('result_leagues')
-    .select('sport, league_id, name, provider, espn_code');
+    .select('sport, league_id, name, provider, espn_code, standings');
   if (error) throw error;
   const out: Record<string, number | string> = {};
   const save = async (key: string, rows: Match[]) => {
@@ -144,6 +144,38 @@ async function refresh(days: number[]): Promise<Record<string, number | string>>
       } catch (e) {
         out[key] = String(e).slice(0, 200);
       }
+    }
+  }
+
+  // League tables (ESPN): at most every 30 minutes per competition.
+  for (const l of espn.filter((x) => (x as EspnLeague & { standings?: boolean }).standings)) {
+    const key = `standings ${l.espn_code}`;
+    try {
+      const { data: last } = await supabase
+        .from('standings')
+        .select('updated_at')
+        .eq('sport', l.sport)
+        .eq('league_id', l.league_id)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (last && Date.now() - new Date(last.updated_at).getTime() < 30 * 60_000) {
+        out[key] = 'fresh';
+        continue;
+      }
+      const res = await fetch(espnStandingsUrl(l), {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; BTheSport/1.0; personal news reader)', Accept: 'application/json' },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = espnStandings(l, await res.json());
+      if (rows.length === 0) throw new Error('no table in response');
+      await supabase.from('standings').delete().eq('sport', l.sport).eq('league_id', l.league_id);
+      const { error: e } = await supabase.from('standings').insert(rows);
+      if (e) throw e;
+      out[key] = rows.length;
+    } catch (e) {
+      out[key] = String(e).slice(0, 200);
     }
   }
 

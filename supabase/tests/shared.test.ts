@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classifySport, isTransfer, sportFromText, sportFromUrl, transferStage } from '../functions/_shared/classify.ts';
-import { blueskyItems, discoverFeeds, htmlItems, instagramItems, parseFeed, shortSummary, youtubeFeedFromChannelPage } from '../functions/_shared/feed.ts';
+import { blueskyItems, cleanGoogleNewsItems, discoverFeeds, isGoogleNewsFeed, htmlItems, instagramItems, parseFeed, shortSummary, youtubeFeedFromChannelPage } from '../functions/_shared/feed.ts';
 import { needsTranslation } from '../functions/_shared/translate.ts';
 
 test('sport from portal URL sections', () => {
@@ -122,7 +122,8 @@ test('feed autodiscovery and YouTube channel id', () => {
 test('translation only for languages outside hr/sr/bs/cnr', () => {
   assert.equal(needsTranslation('sr'), false);
   assert.equal(needsTranslation('sl'), true);
-  assert.equal(needsTranslation('en'), true);
+  assert.equal(needsTranslation('en'), false);
+  assert.equal(needsTranslation('es'), true);
 });
 
 test('transfer detection', () => {
@@ -225,4 +226,22 @@ test('ESPN scoreboard to matches', async () => {
   assert.equal(espnStatus({ state: 'post', name: 'STATUS_FULL_TIME' }).status, 'FT');
   assert.equal(espnStatus({ state: 'in', name: 'STATUS_HALFTIME' }).status, 'HT');
   assert.equal(espnStatus({ state: 'post', name: 'STATUS_POSTPONED' }).status, 'PST');
+});
+
+test('Google News stand-in feeds: portal suffix and link-list summary removed', () => {
+  assert.equal(isGoogleNewsFeed('https://news.google.com/rss/search?q=site:sportnet.rtl.hr'), true);
+  assert.equal(isGoogleNewsFeed('https://www.index.hr/rss/sport'), false);
+  const xml = `<?xml version="1.0"?><rss><channel><item>
+    <title>Dinamo slavio na Maksimiru, Hajduk kiksao - Sportnet.hr</title>
+    <link>https://news.google.com/rss/articles/CBMiabc?oc=5</link>
+    <pubDate>Thu, 10 Dec 2026 18:00:00 GMT</pubDate>
+    <description>&lt;a href="https://news.google.com/x"&gt;Dinamo slavio&lt;/a&gt;</description>
+  </item></channel></rss>`;
+  const [it] = cleanGoogleNewsItems(parseFeed(xml, 'https://news.google.com/rss/search?q=x'));
+  assert.equal(it.title, 'Dinamo slavio na Maksimiru, Hajduk kiksao');
+  assert.equal(it.summary, null);
+  assert.equal(it.url, 'https://news.google.com/rss/articles/CBMiabc?oc=5');
+  // a hyphen inside the title is kept
+  const [b] = cleanGoogleNewsItems([{ ...it, title: 'Real - Barcelona 2:1 - Goal.com' }]);
+  assert.equal(b.title, 'Real - Barcelona 2:1');
 });

@@ -12,6 +12,37 @@ Sportske vijesti s hrvatskih, regionalnih i svjetskih portala i društvenih mre�
 | Ekrani: sportski tabovi, Portali (Sve/Hrvatska/Regija/Svijet, Hrvati u svijetu), Mreže, Postavke | gotovo |
 | Provjera RSS adresa portala | čeka mrežni pristup portalima |
 
+## Faza 4 (prosinac 2026)
+
+| Dio | Stanje |
+| --- | --- |
+| Nadzor izvora: Postavke → Stanje izvora (izvori koji ne rade ili 6 h ne daju ništa novo), upozorenje u Portalima kad povlačenje stane | gotovo |
+| Oznaka "Vruće": 4 ili više izvora o istoj priči u zadnjih sat vremena | gotovo |
+| HNL hub u Nogometu: tablica i vijesti o HNL-u i svih 10 klubova | gotovo; tablica i rezultati s ESPN-a (`cro.1`) |
+| Kartica prije utakmice: utakmice favorita u sljedeća 3 sata (ili uživo) s najnovijim vijestima o njima | gotovo |
+| Engleski se ne prevodi (štedi DeepL limit) | gotovo |
+| Sportnet, Goal, Bild, Mozzart, SportSport.ba i CdM preko Google News RSS-a (naslov i link) | gotovo; provjeriti u Stanju izvora |
+
+Objava:
+
+```bash
+npx supabase db push
+```
+
+```bash
+npx supabase functions deploy ingest
+```
+
+```bash
+npx supabase functions deploy results
+```
+
+```bash
+npx eas-cli@latest update --channel preview --message "Faza 4"
+```
+
+Provjera HNL-a: pokreni funkciju `results` i u odgovoru potraži `espn cro.1 …` i `standings cro.1`. Broj znači da radi; tekst greške znači da ESPN ne pokriva HNL pod tim kodom, pa treba vratiti API-Sports (`integration_settings.api_sports_enabled = true`, `result_leagues.provider = 'api-sports'` za ligu 210).
+
 ## Struktura
 
 ```
